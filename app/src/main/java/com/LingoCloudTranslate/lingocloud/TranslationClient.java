@@ -24,7 +24,7 @@ import java.util.concurrent.Executors;
 
 /**
  * TranslationClient - Cloud API Bridge for LingoCloud
- * Supports: Google Gemini 2.5 Flash & Microsoft Azure Translator
+ * Supports: Google Gemini 3.5 Flash Lite & Microsoft Azure Translator
  * Android 15 (SDK 35) Compatible
  */
 public class TranslationClient implements AutoCloseable {
@@ -147,7 +147,7 @@ public class TranslationClient implements AutoCloseable {
                     .build();
 
                 GenerateContentResponse response = localClient.models.generateContent(
-                    "gemini-2.5-flash",
+                    "gemini-3.5-flash-lite",
                     prompt,
                     config
                 );
