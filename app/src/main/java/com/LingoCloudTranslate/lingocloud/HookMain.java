@@ -94,58 +94,29 @@ public class HookMain implements IXposedHookLoadPackage {
             return; // Exclude system framework, system apps, manager apps, and the module itself
         }
 
-        // Step 2: Initialize Preferences. Load user configurations from SharedPreferences securely.
-        if (prefs == null) {
-            // Initialize with exact module package name for cross-process readability.
-            prefs = new XSharedPreferences(PREFS_PKG, PREFS_NAME);
-            prefs.makeWorldReadable();
-        } else {
-            // Reload preferences to pick up any dynamic user changes.
-            prefs.reload();
-        }
+        XposedHelpers.findAndHookMethod(android.app.Application.class, "attach",
+            android.content.Context.class, new XC_MethodHook() {
+                @Override
+                protected void afterHookedMethod(MethodHookParam param) {
+                    android.content.Context context = (android.content.Context) param.args[0];
+                    try {
+                        android.os.Bundle config = context.getContentResolver().call(
+                            TranslationProvider.CONTENT_URI, "config", null, null);
+                        if (config == null || !config.getBoolean("enabled", false)) {
+                            XposedBridge.log(TAG + ": IPC config unavailable or app not enabled: " + lpparam.packageName);
+                            return;
+                        }
+                        GeminiTranslator.context = context;
+                        GeminiTranslator.targetLanguage = config.getString("lang", "en");
+                        installHooks(lpparam);
+                    } catch (Throwable e) {
+                        XposedBridge.log(TAG + ": IPC configuration failed: " + e.getClass().getSimpleName());
+                    }
+                }
+            });
+    }
 
-        // Step 3: Fetch Configuration Data (API Keys, Service Provider, Target Language).
-        String service = prefs.getString("service_provider", "Gemini");
-        String apiKeyKey = service.equals("Gemini") ? "gemini_api_key" : "microsoft_api_key";
-        String backupKeyKey = service.equals("Gemini") ? "gemini_api_key_backup" : "microsoft_api_key_backup";
-        String apiKey = prefs.getString(apiKeyKey, "");
-        String backupApiKey = prefs.getString(backupKeyKey, "");
-
-        Set<String> enabledApps;
-        try {
-            enabledApps = prefs.getStringSet("app_whitelist", new HashSet<>());
-        } catch (ClassCastException e) {
-            XposedBridge.log(TAG + ": Legacy string-based app_whitelist found in HookMain. Clearing to prevent crash.");
-            String legacy = prefs.getString("app_whitelist", null);
-            if (legacy != null) {
-                enabledApps = parseWhitelist(legacy);
-            } else {
-                enabledApps = new HashSet<>();
-            }
-            prefs.edit().remove("app_whitelist").apply();
-        }
-
-        String targetLanguage = prefs.getString("target_lang", "en");
-
-        // Step 4: Validate Configuration. If no primary API key is available, exit early.
-        if (apiKey.isEmpty()) {
-            XposedBridge.log("LingoCloud: No API key configured. Bypassing.");
-            return;
-        }
-
-        // Check if module is enabled
-        if (!prefs.getBoolean("module_enabled", true)) {
-            XposedBridge.log(TAG + ": Module disabled, skipping " + lpparam.packageName);
-            return;
-        }
-
-        if (!enabledApps.contains(lpparam.packageName)) {
-            return; // Target app is not in the user's whitelist. Bypass.
-        }
-
-        // Step 5: Initialize the translation engine with the latest configuration.
-        GeminiTranslator.setConfiguration(service, apiKey, backupApiKey, targetLanguage);
-
+    private void installHooks(LoadPackageParam lpparam) {
         XposedBridge.log(TAG + ": Hooking package " + lpparam.packageName);
 
         // Step 6: Apply all UI and System hooks dynamically across various view types and structures.
@@ -170,7 +141,7 @@ public class HookMain implements IXposedHookLoadPackage {
         hookWebViewConstructor(lpparam);
 
         // Hook 7: Intercepting Custom Game Engines / Heavy UI: Canvas.drawText
-        hookCanvasDrawText(lpparam);
+        // Disabled in this build: custom canvas glyphs may be icons.
 
         // Hook 8: Deep Discovery - Tooltips
         hookTooltipText(lpparam);
@@ -191,10 +162,10 @@ public class HookMain implements IXposedHookLoadPackage {
         hookAlertDialogBuilder(lpparam);
 
         // Hook 14: Translating Outgoing Messages (Keyboard Input)
-        hookInputConnectionCommitText(lpparam);
+        // Disabled: never translate outgoing keyboard input.
 
         // Hook 15: Heuristic Dynamic Discovery (Detect Compose, React Native, Obfuscated Standard)
-        LingoHookManager.smartlyHookApp(lpparam);
+        // Disabled: legacy heuristic IPC path does not return async results reliably.
     }
 
     private void translateCharSequenceArgument(XC_MethodHook.MethodHookParam param) {
@@ -559,7 +530,8 @@ public class HookMain implements IXposedHookLoadPackage {
                     @Override
                     protected void beforeHookedMethod(MethodHookParam param) throws Throwable {
                         final android.view.MenuItem menuItem = (android.view.MenuItem) param.thisObject;
-                        final CharSequence originalCharSeq = (CharSequence) param.args[0];
+                        if (textView instanceof android.widget.EditText || textView.getClass().getName().toLowerCase(java.util.Locale.ROOT).contains("iconfont")) return;
+        final CharSequence originalCharSeq = (CharSequence) param.args[0];
 
                         if (originalCharSeq == null || originalCharSeq.length() == 0) return;
                         final String originalText = originalCharSeq.toString();
@@ -1239,44 +1211,24 @@ public class HookMain implements IXposedHookLoadPackage {
             targetLanguage = lang;
         }
 
+        private static volatile android.content.Context context;
+
         public static void translate(String text, TranslationCallback callback) {
-            if (apiKey.isEmpty()) {
-                callback.onFailure("API key not configured");
+            android.content.Context ctx = context;
+            if (ctx == null) {
+                callback.onFailure("Translation IPC context unavailable");
                 return;
             }
-
-            // Reset backup flag if 1 hour has passed since fallback
-            if (useBackup && (System.currentTimeMillis() - backupFallbackTime > 3600000)) {
-                useBackup = false;
-                client.resetClient();
-            }
-
-            String currentKey = useBackup && !backupApiKey.isEmpty() ? backupApiKey : apiKey;
-
             executor.execute(() -> {
                 try {
-                    client.translate(text, service, currentKey, targetLanguage, new TranslationClient.TranslationCallback() {
-                        @Override
-                        public void onResult(String result) {
-                            if (result != null && result.startsWith("ERROR_LIMIT_EXCEEDED")) {
-                                if (!useBackup && !backupApiKey.isEmpty()) {
-                                    useBackup = true;
-                                    backupFallbackTime = System.currentTimeMillis();
-                                    client.resetClient();
-                                    // Retry once with backup key
-                                    translate(text, callback);
-                                } else {
-                                    callback.onFailure("API limits exceeded for both keys");
-                                }
-                            } else if (result != null && !result.isEmpty()) {
-                                callback.onSuccess(result);
-                            } else {
-                                callback.onFailure("Translation result empty or null");
-                            }
-                        }
-                    });
+                    android.os.Bundle response = ctx.getContentResolver().call(
+                        TranslationProvider.CONTENT_URI, "translate", text, null);
+                    String result = response == null ? null : response.getString("translation");
+                    if (result != null && !result.isEmpty()) callback.onSuccess(result);
+                    else callback.onFailure(response == null ? "IPC response missing" :
+                        response.getString("error", "Translation unavailable"));
                 } catch (Exception e) {
-                    callback.onFailure("Exception during translation: " + e.getMessage());
+                    callback.onFailure("Translation IPC failed: " + e.getClass().getSimpleName());
                 }
             });
         }
