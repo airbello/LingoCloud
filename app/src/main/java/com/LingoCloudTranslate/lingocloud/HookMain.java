@@ -110,7 +110,7 @@ public class HookMain implements IXposedHookLoadPackage {
                         GeminiTranslator.targetLanguage = config.getString("lang", "en");
                         installHooks(lpparam);
                     } catch (Throwable e) {
-                        XposedBridge.log(TAG + ": IPC configuration failed: " + e.getClass().getSimpleName());
+                        XposedBridge.log(TAG + ": IPC configuration failed for " + lpparam.packageName + ": " + e.getClass().getSimpleName() + ": " + e.getMessage());
                     }
                 }
             });

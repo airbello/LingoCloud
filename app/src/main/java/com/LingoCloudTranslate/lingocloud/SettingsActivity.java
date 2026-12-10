@@ -49,8 +49,29 @@ public class SettingsActivity extends AppCompatActivity {
                 .commit();
         }
 
+        // Grant visibility to explicitly whitelisted clients only.
+        refreshClientGrants();
         // Start the translation service
         startTranslationService();
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        refreshClientGrants();
+    }
+
+    private void refreshClientGrants() {
+        java.util.Set<String> apps = getSharedPreferences("settings", MODE_PRIVATE)
+            .getStringSet("app_whitelist", java.util.Collections.emptySet());
+        for (String pkg : apps) {
+            try {
+                grantUriPermission(pkg, TranslationProvider.CONTENT_URI,
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            } catch (RuntimeException e) {
+                Log.w(TAG, "Client URI grant failed: " + pkg + " " + e.getClass().getSimpleName());
+            }
+        }
     }
 
     private void startTranslationService() {

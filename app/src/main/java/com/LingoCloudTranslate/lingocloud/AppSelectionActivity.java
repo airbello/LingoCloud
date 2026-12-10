@@ -90,6 +90,17 @@ public class AppSelectionActivity extends AppCompatActivity {
         }
 
         prefs.edit().putStringSet("app_whitelist", new HashSet<>(selectedApps)).commit();
+        try {
+            if (isChecked) {
+                grantUriPermission(appItem.packageName, TranslationProvider.CONTENT_URI,
+                    android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            } else {
+                revokeUriPermission(appItem.packageName, TranslationProvider.CONTENT_URI,
+                    android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            }
+        } catch (RuntimeException e) {
+            android.util.Log.w("LingoCloud", "Client URI grant update failed: " + e.getClass().getSimpleName());
+        }
     }
 
 

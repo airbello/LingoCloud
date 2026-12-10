@@ -10,8 +10,8 @@ android {
         applicationId "com.LingoCloudTranslate.lingocloud"
         minSdk 26
         targetSdk 35
-        versionCode 3
-        versionName "1.2-IPC"
+        versionCode 4
+        versionName "1.2.1-IPC"
     }
 
     buildTypes {

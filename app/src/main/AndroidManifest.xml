@@ -75,7 +75,8 @@
         <provider
             android:name=".TranslationProvider"
             android:authorities="com.LingoCloudTranslate.lingocloud.provider"
-            android:exported="true" />
+            android:exported="true"
+            android:grantUriPermissions="true" />
 
     </application>
 </manifest>
