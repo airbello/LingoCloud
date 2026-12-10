@@ -530,8 +530,7 @@ public class HookMain implements IXposedHookLoadPackage {
                     @Override
                     protected void beforeHookedMethod(MethodHookParam param) throws Throwable {
                         final android.view.MenuItem menuItem = (android.view.MenuItem) param.thisObject;
-                        if (textView instanceof android.widget.EditText || textView.getClass().getName().toLowerCase(java.util.Locale.ROOT).contains("iconfont")) return;
-        final CharSequence originalCharSeq = (CharSequence) param.args[0];
+                        final CharSequence originalCharSeq = (CharSequence) param.args[0];
 
                         if (originalCharSeq == null || originalCharSeq.length() == 0) return;
                         final String originalText = originalCharSeq.toString();
@@ -973,6 +972,7 @@ public class HookMain implements IXposedHookLoadPackage {
      */
     private void executeTextTransformation(XC_MethodHook.MethodHookParam param) {
         final android.widget.TextView textView = (android.widget.TextView) param.thisObject;
+        if (textView instanceof android.widget.EditText || textView.getClass().getName().toLowerCase(java.util.Locale.ROOT).contains("iconfont")) return;
         final CharSequence originalCharSeq = (CharSequence) param.args[0];
 
         // 1. Null and Empty checks
