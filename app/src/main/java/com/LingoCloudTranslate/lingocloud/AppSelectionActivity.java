@@ -89,28 +89,9 @@ public class AppSelectionActivity extends AppCompatActivity {
             selectedApps.remove(appItem.packageName);
         }
 
-        if (prefs.edit().putStringSet("app_whitelist", selectedApps).commit()) {
-            setPrefsWorldReadable();
-        }
+        prefs.edit().putStringSet("app_whitelist", new HashSet<>(selectedApps)).commit();
     }
 
-    @android.annotation.SuppressLint("SetWorldReadable")
-    private void setPrefsWorldReadable() {
-        try {
-            java.io.File prefsDir = new java.io.File(getApplicationInfo().dataDir, "shared_prefs");
-            java.io.File prefsFile = new java.io.File(prefsDir, "settings.xml");
-            if (prefsDir.exists()) {
-                prefsDir.setExecutable(true, false);
-                prefsDir.setReadable(true, false);
-            }
-            if (prefsFile.exists()) {
-                prefsFile.setReadable(true, false);
-                prefsFile.setExecutable(true, false);
-            }
-        } catch (Exception e) {
-            // Ignore
-        }
-    }
 
     @Override
     public boolean onOptionsItemSelected(MenuItem item) {
